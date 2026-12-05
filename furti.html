@@ -619,18 +619,23 @@
         let adminWinRate = 40;
         let gameActive = true;
 
+        function applyGameData(data) {
+            if (!data) return;
+            if (data.winRate !== undefined && data.winRate !== null && !Number.isNaN(Number(data.winRate))) {
+                adminWinRate = Math.max(0, Math.min(100, Number(data.winRate)));
+            }
+            gameActive = data.active !== false;
+            if (!gameActive) {
+                autoSpin = false;
+                setBanner("à¦à¦ à¦à§à¦®à¦à¦¿ à¦¸à¦¾à¦®à§à¦¿à¦à¦­à¦¾à¦¬à§ à¦¬à¦¨à§à¦§ à¦à¦à§", false);
+            }
+        }
+
         function bindGameSettings(targetId) {
             if (!db || !targetId) return;
             db.ref('site_games/' + targetId).on('value', snap => {
-                if (!snap.exists()) return;
-                const data = snap.val() || {};
-                if (data.winRate !== undefined && data.winRate !== null && !Number.isNaN(Number(data.winRate))) {
-                    adminWinRate = Math.max(0, Math.min(100, Number(data.winRate)));
-                }
-                gameActive = data.active !== false;
-                if (!gameActive) {
-                    autoSpin = false;
-                    setBanner("à¦à¦ à¦à§à¦®à¦à¦¿ à¦¸à¦¾à¦®à§à¦¿à¦à¦­à¦¾à¦¬à§ à¦¬à¦¨à§à¦§ à¦à¦à§", false);
+                if (snap.exists()) {
+                    applyGameData(snap.val());
                 }
             });
         }
@@ -639,17 +644,42 @@
             if (GAME_ID) {
                 bindGameSettings(GAME_ID);
             } else {
-                // URL-à¦ gameId à¦¨à¦¾ à¦¥à¦¾à¦à¦²à§ site_games à¦¥à§à¦à§ Fruit/furti à¦à§à¦® à¦à§à¦à¦à§ à¦¨à§à§
-                db.ref('site_games').once('value', snap => {
+                // à¦¬à¦°à§à¦¤à¦®à¦¾à¦¨ à¦«à¦¾à¦à¦²/à¦²à¦¿à¦à¦ à¦¬à¦¾ à¦¸à¦°à§à¦¬à¦¶à§à¦· à¦ªà§à¦°à¦à¦¾à¦¶à¦¿à¦¤ à¦à§à¦® à¦¥à§à¦à§ à¦®à§à¦¯à¦¾à¦ à¦à¦°à§ à¦¨à§à§
+                const currentFile = (window.location.pathname.split('/').pop() || 'rtfg.html').toLowerCase();
+                db.ref('site_games').on('value', snap => {
+                    if (!snap.exists()) return;
+                    let matchedKey = null;
+                    let latestKey = null;
+                    let latestTime = -1;
+
                     snap.forEach(child => {
                         const g = child.val() || {};
                         const n = (g.name || '').toLowerCase();
                         const u = (g.url || '').toLowerCase();
-                        if (!GAME_ID && (n.includes('fruit') || u.includes('furti') || child.key === 'fruit_cocktail_default')) {
-                            GAME_ID = child.key;
-                            bindGameSettings(GAME_ID);
+                        const created = Number(g.createdAt) || 0;
+
+                        if (created >= latestTime) {
+                            latestTime = created;
+                            latestKey = child.key;
+                        }
+
+                        if (
+                            !matchedKey &&
+                            (u.includes(currentFile) ||
+                             u.includes('rtfg') ||
+                             u.includes('furti') ||
+                             n.includes('fruit') ||
+                             n.includes('cocktail'))
+                        ) {
+                            matchedKey = child.key;
                         }
                     });
+
+                    const chosenKey = GAME_ID || matchedKey || latestKey;
+                    if (chosenKey && chosenKey !== GAME_ID) {
+                        GAME_ID = chosenKey;
+                        bindGameSettings(GAME_ID);
+                    }
                 });
             }
         }
